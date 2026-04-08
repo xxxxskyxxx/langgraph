@@ -1,0 +1,9 @@
+# Local draw cache populated from dhlottery.co.kr at runtime.
+data/draws.json
+
+# Python build artefacts
+__pycache__/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
