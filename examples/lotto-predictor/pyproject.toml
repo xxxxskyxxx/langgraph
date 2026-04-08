@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 lotto-predict = "lotto_predictor.cli:main"
+lotto-predict-web = "lotto_predictor.web:main"
 
 [tool.setuptools.packages.find]
 include = ["lotto_predictor*"]

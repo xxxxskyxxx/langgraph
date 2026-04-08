@@ -63,6 +63,8 @@ make install
 
 ## Usage
 
+### CLI
+
 ```bash
 # 5 tickets using the default balanced strategy
 lotto-predict
@@ -75,6 +77,52 @@ lotto-predict --seed 42
 
 # Work entirely from the local cache (no network)
 lotto-predict --offline
+```
+
+### Web UI
+
+The same recommender ships with a zero-dependency web front-end that runs on
+Python's built-in ``http.server``:
+
+```bash
+lotto-predict-web                         # serves http://127.0.0.1:8000
+lotto-predict-web --port 9000 --offline   # custom port, no network
+```
+
+Open the printed URL in a browser. The page auto-runs one prediction on
+load and lets you:
+
+- Pick a weighting strategy (balanced / frequency / recency / uniform)
+- Choose the number of games (1-20)
+- Set the recent-window size
+- Optionally pin a random seed for reproducible output
+
+Under the hood the page calls the JSON API directly, so you can also use
+it from any HTTP client:
+
+```bash
+curl 'http://127.0.0.1:8000/api/predict?strategy=balanced&games=5&seed=42'
+```
+
+Sample response:
+
+```json
+{
+  "strategy": "balanced",
+  "history_size": 1156,
+  "window_size": 50,
+  "chi_square": 38.72,
+  "expected_frequency": 6.67,
+  "theoretical_win_probability": 1.2277380399898834e-07,
+  "latest_draw": { "round": 1156, "draw_date": "2025-03-29",
+                   "numbers": [3, 14, 22, 28, 30, 35], "bonus": 9 },
+  "tickets": [
+    { "numbers": [3, 7, 14, 22, 31, 40], "sum": 117,
+      "odd_even": [3, 3], "range_bands": [1, 1, 2, 1, 1] }
+  ],
+  "stats": { "hot": [...], "cold": [...], "overdue": [...] },
+  "disclaimer": "Each Lotto 6/45 draw is independent. ..."
+}
 ```
 
 Example output:
@@ -123,11 +171,13 @@ examples/lotto-predictor/
 │   ├── analyzer.py           # statistics over draw history
 │   ├── cli.py                # argparse-based CLI entry point
 │   ├── fetcher.py            # dhlottery.co.kr client + on-disk cache
-│   └── predictor.py          # weighted ticket generator
+│   ├── predictor.py          # weighted ticket generator
+│   └── web.py                # built-in HTTP server + HTML front-end
 └── tests/
     ├── conftest.py           # synthetic history fixtures
     ├── test_analyzer.py
     ├── test_cli.py
     ├── test_fetcher.py
-    └── test_predictor.py
+    ├── test_predictor.py
+    └── test_web.py
 ```
