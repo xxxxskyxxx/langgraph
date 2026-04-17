@@ -1,0 +1,17 @@
+build/
+build-*/
+out/
+*.user
+*.suo
+.vs/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.dli
+*.dle
+*.exp
+*.lib
+*.pdb
+*.ilk
+*.obj

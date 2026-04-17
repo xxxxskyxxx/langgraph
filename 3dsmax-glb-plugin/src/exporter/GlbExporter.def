@@ -1,0 +1,8 @@
+LIBRARY GlbExporter
+EXPORTS
+    LibDescription
+    LibNumberClasses
+    LibClassDesc
+    LibVersion
+    LibInitialize
+    LibShutdown
