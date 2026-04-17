@@ -31,6 +31,19 @@ def is_curve(obj):
     return obj is not None and obj.type == 'CURVE'
 
 
+def _polyline_from_raw(raw):
+    if not raw:
+        return []
+    out = [(Vector(raw[0]), 0.0)]
+    total = 0.0
+    prev = raw[0]
+    for p in raw[1:]:
+        total += (Vector(p) - Vector(prev)).length
+        out.append((Vector(p), total))
+        prev = p
+    return out
+
+
 def sample_spline_polyline(spline, samples_per_segment=64):
     """Return [(Vector, cumulative_length), ...] approximating the spline."""
     raw = []
@@ -64,14 +77,40 @@ def sample_spline_polyline(spline, samples_per_segment=64):
             pts.append(pts[0])
         raw = pts
 
-    out = [(Vector(raw[0]), 0.0)]
-    total = 0.0
-    prev = raw[0]
-    for p in raw[1:]:
-        total += (Vector(p) - Vector(prev)).length
-        out.append((Vector(p), total))
-        prev = p
-    return out
+    return _polyline_from_raw(raw)
+
+
+def polyline_from_data(spline_data, samples_per_segment=64):
+    """Build a polyline approximation directly from serialized spline data."""
+    raw = []
+    pts = spline_data["points"]
+    if not pts:
+        return []
+    if spline_data["type"] == 'BEZIER':
+        n = len(pts)
+        if n == 1:
+            return [(Vector(pts[0]["co"][:3]), 0.0)]
+        pairs = [(i, i + 1) for i in range(n - 1)]
+        if spline_data["use_cyclic_u"]:
+            pairs.append((n - 1, 0))
+        first = True
+        for i, j in pairs:
+            k1 = Vector(pts[i]["co"][:3])
+            h1 = Vector(pts[i]["handle_right"][:3])
+            h2 = Vector(pts[j]["handle_left"][:3])
+            k2 = Vector(pts[j]["co"][:3])
+            seg = interpolate_bezier(k1, h1, h2, k2, samples_per_segment)
+            if first:
+                raw.extend(seg)
+                first = False
+            else:
+                raw.extend(seg[1:])
+    else:
+        coords = [Vector(p["co"][:3]) for p in pts]
+        if spline_data["use_cyclic_u"] and len(coords) > 1:
+            coords.append(coords[0])
+        raw = coords
+    return _polyline_from_raw(raw)
 
 
 def point_at_length(polyline, target):
@@ -207,20 +246,17 @@ def optimize_vertices(coords, threshold_deg, keep_mode, is_closed):
 def apply_normalize(obj, props):
     ref_str = ensure_reference(obj)
     target_curve = obj.data
+    ref_data = json.loads(ref_str)
 
-    temp = bpy.data.curves.new(name="__normspl_tmp__", type='CURVE')
-    try:
-        restore_curve(temp, ref_str)
-        polylines = [
-            (sp.use_cyclic_u, sample_spline_polyline(sp)) for sp in temp.splines
-        ]
-    finally:
-        pass
+    polylines = [
+        (sp["use_cyclic_u"], polyline_from_data(sp))
+        for sp in ref_data["splines"]
+    ]
 
     total_length = sum(pl[-1][1] for _, pl in polylines if pl)
 
     target_curve.splines.clear()
-    target_curve.dimensions = temp.dimensions
+    target_curve.dimensions = ref_data.get("dimensions", target_curve.dimensions)
 
     n_total = max(2, props.num_segments)
 
@@ -256,16 +292,16 @@ def apply_normalize(obj, props):
             new_sp.points[i].co = (c.x, c.y, c.z, 1.0)
         new_sp.use_cyclic_u = is_closed
 
-    bpy.data.curves.remove(temp)
-
     target_curve.show_handles = props.show_vertex_ticks
     target_curve.show_normal_face = props.show_vertex_ticks
+    obj.show_wire = props.show_vertex_ticks
+    obj.show_all_edges = props.show_vertex_ticks
 
 
 class NORMSPL_PG_props(PropertyGroup):
     def _update(self, context):
         obj = context.active_object
-        if is_curve(obj) and REF_KEY in obj:
+        if is_curve(obj):
             apply_normalize(obj, self)
 
     num_segments: IntProperty(
@@ -277,7 +313,7 @@ class NORMSPL_PG_props(PropertyGroup):
     )
     show_vertex_ticks: BoolProperty(
         name="Show Vertex Ticks",
-        default=False,
+        default=True,
         update=_update,
     )
     use_relative: BoolProperty(
@@ -350,7 +386,10 @@ class NORMSPL_OT_reset(Operator):
 class NORMSPL_OT_apply(Operator):
     bl_idname = "normspl.apply"
     bl_label = "Apply Normalize"
-    bl_description = "Resample the curve using the current parameters"
+    bl_description = (
+        "Commit the current preview as the final shape "
+        "(bakes the normalized result as the new baseline)"
+    )
 
     @classmethod
     def poll(cls, context):
@@ -359,6 +398,8 @@ class NORMSPL_OT_apply(Operator):
     def execute(self, context):
         obj = context.active_object
         apply_normalize(obj, context.scene.normspl_props)
+        obj[REF_KEY] = serialize_curve(obj.data)
+        self.report({'INFO'}, "Normalize applied")
         return {'FINISHED'}
 
 
